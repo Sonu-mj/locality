@@ -1,0 +1,59 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedIn() { return request.auth != null; }
+    function me() { return get(/databases/$(database)/documents/users/$(request.auth.uid)).data; }
+    function isAdmin() { return signedIn() && me().role == 'admin'; }
+    function isVerifiedOrganizer() { return signedIn() && me().role == 'organizer' && me().organizerStatus == 'verified'; }
+
+    match /users/{uid} {
+      allow read: if signedIn() && (request.auth.uid == uid || isAdmin());
+      // Self-registration: resident or organizer only, never admin, never pre-verified.
+      allow create: if signedIn() && request.auth.uid == uid
+        && request.resource.data.role in ['resident','organizer']
+        && request.resource.data.organizerStatus in ['none','pending'];
+      // Owner may edit profile and request verification, but not role/status escalation.
+      allow update: if isAdmin() || (signedIn() && request.auth.uid == uid
+        && request.resource.data.role == resource.data.role
+        && (request.resource.data.organizerStatus == resource.data.organizerStatus
+            || request.resource.data.organizerStatus == 'pending'));
+      allow delete: if isAdmin();
+    }
+    match /events/{id} {
+      allow read: if resource.data.moderation == 'approved' || isAdmin()
+        || (signedIn() && resource.data.organizerId == request.auth.uid);
+      allow create: if isVerifiedOrganizer()
+        && request.resource.data.organizerId == request.auth.uid
+        && request.resource.data.moderation == 'pending'
+        && request.resource.data.rsvpCount == 0;
+      // Admin: full control. Organizer owner: edit own event, cannot self-approve.
+      // Any signed-in user: adjust rsvpCount by exactly 1 on an approved event (RSVP flow).
+      allow update: if isAdmin()
+        || (signedIn() && resource.data.organizerId == request.auth.uid
+            && request.resource.data.moderation == resource.data.moderation
+            && request.resource.data.organizerId == resource.data.organizerId)
+        || (signedIn() && resource.data.moderation == 'approved'
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['rsvpCount'])
+            && (request.resource.data.rsvpCount == resource.data.rsvpCount + 1
+                || request.resource.data.rsvpCount == resource.data.rsvpCount - 1));
+      allow delete: if isAdmin();
+    }
+    match /bookmarks/{id} {
+      allow read, delete: if signedIn() && resource.data.uid == request.auth.uid;
+      allow create: if signedIn() && request.resource.data.uid == request.auth.uid;
+    }
+    match /rsvps/{id} {
+      allow read: if signedIn() && (resource.data.uid == request.auth.uid || isAdmin()
+        || get(/databases/$(database)/documents/events/$(resource.data.eventId)).data.organizerId == request.auth.uid);
+      allow create, update: if signedIn() && request.resource.data.uid == request.auth.uid;
+      allow delete: if signedIn() && resource.data.uid == request.auth.uid;
+    }
+    match /notifications/{id} {
+      allow read: if signedIn() && resource.data.uid == request.auth.uid;
+      allow create: if signedIn() && request.resource.data.uid is string;
+      allow update: if signedIn() && resource.data.uid == request.auth.uid
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['read']);
+      allow delete: if signedIn() && resource.data.uid == request.auth.uid;
+    }
+  }
+}
