@@ -18,9 +18,12 @@ function MapView({events,center,onPick,pickMode}:{events:EventItem[];center:{lat
       L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{attribution:'© OpenStreetMap contributors'}).addTo(mapRef.current) }
     const map=mapRef.current; map.setView([center.lat,center.lng],12)
     map.eachLayer(l=>{ if(l instanceof L.Marker) map.removeLayer(l) })
-    const icon=L.divIcon({className:'pin',html:'●',iconSize:[22,22]})
-    L.marker([center.lat,center.lng],{icon}).addTo(map).bindPopup('You / selected locality')
-    events.forEach(e=>L.marker([e.lat,e.lng],{icon}).addTo(map).bindPopup(`<b>${e.title}</b><br/>${e.venue}`))
+    const esc=(s:string)=>s.replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c] as string))
+    const pinIcon=(label:string,cls='')=>L.divIcon({className:`event-pin-wrap ${cls}`,html:`<div class="event-pin"><span class="event-pin-head">★</span><span class="event-pin-label">${esc(label)}</span></div>`,iconSize:[150,44],iconAnchor:[18,42],popupAnchor:[0,-40]})
+    L.marker([center.lat,center.lng],{icon:pinIcon('You are here','you-pin'),zIndexOffset:1000}).addTo(map).bindPopup('<b>You / selected locality</b>')
+    events.forEach(e=>L.marker([e.lat,e.lng],{icon:pinIcon(e.title),title:e.title}).addTo(map)
+      .bindTooltip(`<b>${esc(e.title)}</b>`,{permanent:false,direction:'top',offset:[0,-42],className:'event-tooltip'})
+      .bindPopup(`<b>${esc(e.title)}</b><br/>${esc(e.venue)}<br/>${esc(e.category)} · ${e.fee===0?'Free':'₹'+e.fee}<br/>${fmtDate(e.startAt)}`))
     const click=(ev:L.LeafletMouseEvent)=>{ if(pickMode&&onPick) onPick(ev.latlng.lat,ev.latlng.lng) }
     map.on('click',click); return ()=>{map.off('click',click)}
   },[events,center,pickMode,onPick])
@@ -41,7 +44,13 @@ export default function App(){
 
   useEffect(()=>{ if(!auth){setLoading(false);return}
     return onAuthStateChanged(auth,async u=>{ setUser(u)
-      if(u&&db){ const s=await getDoc(doc(db,'users',u.uid)); setProfile(s.exists()?s.data() as UserProfile:null) } else setProfile(null)
+      if(u&&db){ try{ const s=await getDoc(doc(db,'users',u.uid))
+        if(s.exists()) setProfile(s.data() as UserProfile)
+        else { const demo:Record<string,{name:string;role:string;organizerStatus:string}>={'resident@locality.demo':{name:'Demo Resident',role:'resident',organizerStatus:'none'},'organizer@locality.demo':{name:'Demo Organizer',role:'organizer',organizerStatus:'verified'},'admin@locality.demo':{name:'Demo Administrator',role:'admin',organizerStatus:'none'}}
+          const d=u.email?demo[u.email]:undefined
+          if(d){ const p={uid:u.uid,email:u.email,...d,locality:'Sahakarnagar, Bengaluru',interests:['Cultural','Community'],createdAt:Date.now()}; await setDoc(doc(db,'users',u.uid),p); setProfile(p as UserProfile) }
+          else setProfile(null) }
+      }catch(e){ setError(errMsg(e)); setProfile(null) } } else setProfile(null)
       setLoading(false) })
   },[])
   useEffect(()=>{ if(!db) return

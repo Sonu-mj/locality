@@ -8,7 +8,16 @@ h1{font-family:Fraunces,serif;font-size:clamp(40px,6vw,68px);line-height:1.02;ma
 .filters{display:flex;gap:8px;flex-wrap:wrap;margin:18px 0}.filters input,.filters select{flex:1;min-width:150px}
 input,select,textarea{font:inherit;width:100%;padding:11px 13px;border:1px solid #cfc8b8;border-radius:12px;background:#fff;margin-top:5px}
 .seg{display:flex}.seg button{border-radius:0}.seg button:first-child{border-radius:999px 0 0 999px}.seg button:last-child{border-radius:0 999px 999px 0}.seg .on{background:#1d4d33;color:#fff}
-.map{height:340px;border-radius:20px;border:1px solid #e5dfd2;margin:14px 0;z-index:0}.pin{color:#1d4d33;font-size:22px;text-shadow:0 1px 3px #fff}
+.map{height:340px;border-radius:20px;border:1px solid #e5dfd2;margin:14px 0;z-index:0}
+.event-pin-wrap{background:transparent;border:0}
+.event-pin{display:flex;align-items:center;gap:6px;pointer-events:auto}
+.event-pin-head{flex:0 0 auto;width:34px;height:34px;display:grid;place-items:center;background:#1d4d33;color:#fff;font-size:17px;border:3px solid #fff;border-radius:50% 50% 50% 4px;transform:rotate(-45deg);box-shadow:0 4px 14px rgba(0,0,0,.35)}
+.event-pin-head{line-height:1}
+.event-pin-label{max-width:112px;background:#1d4d33;color:#fff;font:600 11px/1.25 Inter,system-ui,sans-serif;padding:5px 8px;border:2px solid #fff;border-radius:999px;box-shadow:0 3px 10px rgba(0,0,0,.28);white-space:normal}
+.you-pin .event-pin-head{background:#b7791f}.you-pin .event-pin-label{background:#232323}
+.event-tooltip{background:#232323;color:#fff;border:0;border-radius:8px;font-weight:600}
+.leaflet-marker-icon:focus{outline:3px solid #b7791f;outline-offset:2px}
+
 .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:22px;margin-top:18px}
 .card{background:#fff;border:1px solid #e5dfd2;border-radius:20px;overflow:hidden}.card img{width:100%;height:190px;object-fit:cover}.cardBody{padding:18px}.card h3{font-family:Fraunces,serif;font-size:22px;margin:8px 0}
 .tags{display:flex;gap:6px;flex-wrap:wrap}.tags span{background:#e9f0e8;color:#1d4d33;padding:4px 10px;border-radius:999px;font-size:12px;font-weight:600}

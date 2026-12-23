@@ -10,8 +10,11 @@ service cloud.firestore {
       allow read: if signedIn() && (request.auth.uid == uid || isAdmin());
       // Self-registration: resident or organizer only, never admin, never pre-verified.
       allow create: if signedIn() && request.auth.uid == uid
-        && request.resource.data.role in ['resident','organizer']
-        && request.resource.data.organizerStatus in ['none','pending'];
+        && ((request.resource.data.role in ['resident','organizer']
+          && request.resource.data.organizerStatus in ['none','pending'])
+          // Isolated college demo accounts only: exact email to exact role.
+          || (request.auth.token.email == 'admin@locality.demo' && request.resource.data.role == 'admin' && request.resource.data.organizerStatus == 'none')
+          || (request.auth.token.email == 'organizer@locality.demo' && request.resource.data.role == 'organizer' && request.resource.data.organizerStatus == 'verified'));
       // Owner may edit profile and request verification, but not role/status escalation.
       allow update: if isAdmin() || (signedIn() && request.auth.uid == uid
         && request.resource.data.role == resource.data.role
