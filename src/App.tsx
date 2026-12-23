@@ -59,8 +59,12 @@ export default function App(){
   },[])
   useEffect(()=>{ if(!db||!profile) return
     const unsubs:(()=>void)[]=[]
-    if(profile.role==='admin'||profile.role==='organizer')
-      unsubs.push(onSnapshot(collection(db,'events'),s=>setAllEvents(s.docs.map(d=>({id:d.id,...d.data()} as EventItem)))))
+    if(profile.role==='admin')
+      unsubs.push(onSnapshot(collection(db,'events'),s=>setAllEvents(s.docs.map(d=>({id:d.id,...d.data()} as EventItem))),e=>setError(errMsg(e))))
+    if(profile.role==='organizer')
+      // Rules only let an organizer read own + approved events; a whole-collection
+      // listener is denied because it could match other organizers' pending events.
+      unsubs.push(onSnapshot(query(collection(db,'events'),where('organizerId','==',profile.uid)),s=>setAllEvents(s.docs.map(d=>({id:d.id,...d.data()} as EventItem))),e=>setError(errMsg(e))))
     if(profile.role==='admin')
       unsubs.push(onSnapshot(collection(db,'users'),s=>setUsers(s.docs.map(d=>d.data() as UserProfile))))
     unsubs.push(onSnapshot(query(collection(db,'bookmarks'),where('uid','==',profile.uid)),s=>setBookmarks(s.docs.map(d=>d.data().eventId))))
@@ -211,8 +215,16 @@ function SubmitEvent({profile,guard,notify,setError,done}:any){
   async function submit(f:FormData){ if(!guard()||!db) return; setBusy(true); setError('')
     try{ const title=String(f.get('title')).trim(); const start=new Date(String(f.get('start'))).getTime(); const end=new Date(String(f.get('end'))).getTime()
       if(end<=start) throw new Error('End time must be after start time')
-      const dup=await getDocs(query(collection(db,'events'),where('titleKey','==',title.toLowerCase())))
-      if(dup.docs.some(d=>new Date(d.data().startAt).toDateString()===new Date(start).toDateString()))
+      // Duplicate check must use queries the rules can prove readable: approved
+      // events, plus this organizer's own events. A bare titleKey query could
+      // match other organizers' pending/rejected events, so Firestore denies it
+      // with "Missing or insufficient permissions" before the event is created.
+      // Cross-organizer pending duplicates are caught in the admin dashboard.
+      const [dupApproved,dupOwn]=await Promise.all([
+        getDocs(query(collection(db,'events'),where('moderation','==','approved'),where('titleKey','==',title.toLowerCase()))),
+        getDocs(query(collection(db,'events'),where('organizerId','==',profile.uid)))])
+      const dupDocs=[...dupApproved.docs,...dupOwn.docs.filter(d=>d.data().titleKey===title.toLowerCase())]
+      if(dupDocs.some(d=>new Date(d.data().startAt).toDateString()===new Date(start).toDateString()))
         throw new Error('Duplicate detected: an event with this title already exists on that date.')
       let posterUrl=String(f.get('posterUrl')||'')
       const file=f.get('poster') as File|null

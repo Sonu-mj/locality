@@ -2,9 +2,13 @@ rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
     function signedIn() { return request.auth != null; }
+    function hasProfile() { return signedIn() && exists(/databases/$(database)/documents/users/$(request.auth.uid)); }
     function me() { return get(/databases/$(database)/documents/users/$(request.auth.uid)).data; }
-    function isAdmin() { return signedIn() && me().role == 'admin'; }
-    function isVerifiedOrganizer() { return signedIn() && me().role == 'organizer' && me().organizerStatus == 'verified'; }
+    // hasProfile() guard: without it, isAdmin()/isVerifiedOrganizer() error out
+    // (instead of returning false) for a signed-in user whose profile doc does
+    // not exist yet, which can deny otherwise-allowed reads.
+    function isAdmin() { return hasProfile() && me().role == 'admin'; }
+    function isVerifiedOrganizer() { return hasProfile() && me().role == 'organizer' && me().organizerStatus == 'verified'; }
 
     match /users/{uid} {
       allow read: if signedIn() && (request.auth.uid == uid || isAdmin());
@@ -23,12 +27,21 @@ service cloud.firestore {
       allow delete: if isAdmin();
     }
     match /events/{id} {
-      allow read: if resource.data.moderation == 'approved' || isAdmin()
+      // Separate read statements so the public discover query
+      // (where moderation == 'approved') is provably allowed on its own,
+      // including for signed-out visitors.
+      allow read: if resource.data.moderation == 'approved';
+      allow read: if isAdmin()
         || (signedIn() && resource.data.organizerId == request.auth.uid);
-      allow create: if isVerifiedOrganizer()
-        && request.resource.data.organizerId == request.auth.uid
-        && request.resource.data.moderation == 'pending'
-        && request.resource.data.rsvpCount == 0;
+      // Organizers create only own pending events with rsvpCount 0.
+      // Admin may also create events directly: the labelled sample seed writes
+      // approved events with organizerId 'demo-organizer' and rsvpCount > 0,
+      // which the organizer-only rule rejected (admin seed failed).
+      allow create: if isAdmin()
+        || (isVerifiedOrganizer()
+          && request.resource.data.organizerId == request.auth.uid
+          && request.resource.data.moderation == 'pending'
+          && request.resource.data.rsvpCount == 0);
       // Admin: full control. Organizer owner: edit own event, cannot self-approve.
       // Any signed-in user: adjust rsvpCount by exactly 1 on an approved event (RSVP flow).
       allow update: if isAdmin()
